@@ -68,7 +68,7 @@ namespace PathCreation {
             localTangents = new Vector3[numVerts];
             cumulativeLengthAtEachVertex = new float[numVerts];
             times = new float[numVerts];
-            bounds = new Bounds ((pathSplitData.minMax.Min + pathSplitData.minMax.Max) / 2, pathSplitData.minMax.Max - pathSplitData.minMax.Min);
+            bounds = new Bounds ((pathSplitData.minMax.Min + pathSplitData.minMax.Max) * 0.5f, pathSplitData.minMax.Max - pathSplitData.minMax.Min);
 
             // Figure out up direction for path
             up = (bounds.size.z > bounds.size.y) ? Vector3.up : -Vector3.forward;
