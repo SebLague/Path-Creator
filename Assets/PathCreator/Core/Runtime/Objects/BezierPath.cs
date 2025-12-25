@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using PathCreation.Utility;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace PathCreation
 {
@@ -56,7 +56,6 @@ namespace PathCreation
         ///<param name="space"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
         public BezierPath(Vector3 centre, bool isClosed = false, PathSpace space = PathSpace.xyz)
 		{
-
 			Vector3 dir = (space == PathSpace.xz) ? Vector3.forward : Vector3.up;
 			float width = 2;
 			float controlHeight = .5f;
@@ -74,27 +73,25 @@ namespace PathCreation
 			IsClosed = isClosed;
 		}
 
-		/// <summary> Creates a path from the supplied 3D points </summary>
-		///<param name="points"> List or array of points to create the path from. </param>
-		///<param name="isClosed"> Should the end point connect back to the start point? </param>
-		///<param name="space"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
-		public BezierPath(IEnumerable<Vector3> points, bool isClosed = false, PathSpace space = PathSpace.xyz)
+        /// <summary> Creates a path from the supplied 3D points </summary>
+        ///<param name="points"> List or array of points to create the path from. </param>
+        ///<param name="isClosed"> Should the end point connect back to the start point? </param>
+        ///<param name="space"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
+        public BezierPath(IReadOnlyList<Vector3> points, bool isClosed = false, PathSpace space = PathSpace.xyz)
 		{
-			Vector3[] pointsArray = points.ToArray();
-
-			if (pointsArray.Length < 2)
+			if (points.Count < 2)
 			{
 				Debug.LogError("Path requires at least 2 anchor points.");
 			}
 			else
 			{
 				controlMode = ControlMode.Automatic;
-				this.points = new List<Vector3> { pointsArray[0], Vector3.zero, Vector3.zero, pointsArray[1] };
+				this.points = new List<Vector3> { points[0], Vector3.zero, Vector3.zero, points[1] };
 				perAnchorNormalsAngle = new List<float>(new float[] { 0, 0 });
 
-				for (int i = 2; i < pointsArray.Length; i++)
+				for (int i = 2; i < points.Count; i++)
 				{
-					AddSegmentToEnd(pointsArray[i]);
+					AddSegmentToEnd(points[i]);
 					perAnchorNormalsAngle.Add(0);
 				}
 			}
@@ -107,25 +104,36 @@ namespace PathCreation
 		///<param name="transforms"> List or array of transforms to create the path from. </param>
 		///<param name="isClosed"> Should the end point connect back to the start point? </param>
 		///<param name="space"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
-		public BezierPath(IEnumerable<Vector2> transforms, bool isClosed = false, PathSpace space = PathSpace.xy) :
-			this(transforms.Select(p => new Vector3(p.x, p.y)), isClosed, space)
-		{ }
+		public static BezierPath FromVector2(IReadOnlyList<Vector2> transforms, bool isClosed = false, PathSpace space = PathSpace.xy)
+		{
+			using (ListPool<Vector3>.Get(out var points))
+			{
+				for (int i = 0; i < transforms.Count; ++i)
+				{
+					var p = transforms[i];
+					var point = new Vector3(p.x, p.y);
+					points.Add(point);
+				}
+				return new BezierPath(points, isClosed, space);
+			}
+		}
 
 		/// <summary> Creates a path from the positions of the supplied transforms </summary>
 		///<param name="transforms"> List or array of transforms to create the path from. </param>
 		///<param name="isClosed"> Should the end point connect back to the start point? </param>
 		///<param name="space"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
-		public BezierPath(IEnumerable<Transform> transforms, bool isClosed = false, PathSpace space = PathSpace.xy) :
-			this(transforms.Select(t => t.position), isClosed, space)
-		{ }
-
-		/// <summary> Creates a path from the supplied 2D points </summary>
-		///<param name="points"> List or array of 2d points to create the path from. </param>
-		///<param name="isClosed"> Should the end point connect back to the start point? </param>
-		///<param name="pathSpace"> Determines if the path is in 3d space, or clamped to the xy/xz plane </param>
-		public BezierPath(IEnumerable<Vector2> points, PathSpace space = PathSpace.xyz, bool isClosed = false) :
-			this(points.Select(p => new Vector3(p.x, p.y)), isClosed, space)
-		{ }
+		public static BezierPath FromTransforms(IReadOnlyList<Transform> transforms, bool isClosed = false, PathSpace space = PathSpace.xyz)
+		{
+            using (ListPool<Vector3>.Get(out var points))
+            {
+                for (int i = 0; i < transforms.Count; ++i)
+                {
+                    var transform = transforms[i];
+					points.Add(transform.position);
+                }
+                return new BezierPath(points, isClosed, space);
+            }
+        }
 
 		#endregion
 
@@ -357,7 +365,7 @@ namespace PathCreation
 
 				if (controlMode == ControlMode.Mirrored)
 				{
-					float avgDst = ((splitSegment[0][2] - anchorPos).magnitude + (splitSegment[1][1] - anchorPos).magnitude) / 2;
+					float avgDst = ((splitSegment[0][2] - anchorPos).magnitude + (splitSegment[1][1] - anchorPos).magnitude) * 0.5f;
 					MovePoint(newAnchorIndex + 1, anchorPos + (splitSegment[1][1] - anchorPos).normalized * avgDst, true);
 				}
 			}
@@ -510,7 +518,7 @@ namespace PathCreation
 				}
 			}
 
-			return new Bounds((minMax.Min + minMax.Max) / 2, minMax.Max - minMax.Min);
+			return new Bounds((minMax.Min + minMax.Max) * 0.5f, minMax.Max - minMax.Min);
 		}
 
 		/// Flip the normal vectors 180 degrees
@@ -617,7 +625,7 @@ namespace PathCreation
 			}
 
 			boundsUpToDate = true;
-			bounds = new Bounds((minMax.Min + minMax.Max) / 2, minMax.Max - minMax.Min);
+			bounds = new Bounds((minMax.Min + minMax.Max) * 0.5f, minMax.Max - minMax.Min);
 		}
 
 		/// Determines good positions (for a smooth path) for the control points affected by a moved/inserted anchor point
@@ -694,10 +702,10 @@ namespace PathCreation
 					Vector3 dirAnchorAToB = (points[3] - points[0]).normalized;
 					float dstBetweenAnchors = (points[0] - points[3]).magnitude;
 					Vector3 perp = Vector3.Cross(dirAnchorAToB, (space == PathSpace.xy) ? Vector3.forward : Vector3.up);
-					points[1] = points[0] + perp * dstBetweenAnchors / 2f;
-					points[5] = points[0] - perp * dstBetweenAnchors / 2f;
-					points[2] = points[3] + perp * dstBetweenAnchors / 2f;
-					points[4] = points[3] - perp * dstBetweenAnchors / 2f;
+					points[1] = points[0] + perp * dstBetweenAnchors * 0.5f;
+					points[5] = points[0] - perp * dstBetweenAnchors * 0.5f;
+					points[2] = points[3] + perp * dstBetweenAnchors * 0.5f;
+					points[4] = points[3] - perp * dstBetweenAnchors * 0.5f;
 
 				}
 				else
