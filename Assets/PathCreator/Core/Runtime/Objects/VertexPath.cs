@@ -71,7 +71,7 @@ namespace PathCreation {
             bounds = new Bounds ((pathSplitData.minMax.Min + pathSplitData.minMax.Max) / 2, pathSplitData.minMax.Max - pathSplitData.minMax.Min);
 
             // Figure out up direction for path
-            up = (bounds.size.z > bounds.size.y) ? Vector3.up : -Vector3.forward;
+            up = space == PathSpace.xyz ? Vector3.up : (bounds.size.z > bounds.size.y) ? Vector3.up : -Vector3.forward;
             Vector3 lastRotationAxis = up;
 
             // Loop through the data and assign to arrays.
